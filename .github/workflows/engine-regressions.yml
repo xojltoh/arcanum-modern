@@ -111,6 +111,9 @@ jobs:
       - name: Check miscellaneous art-ID encoding
         if: ${{ !cancelled() }}
         run: python3 tests/test_misc_art_id.py
+      - name: Check light lists and off-map anchors
+        if: ${{ !cancelled() }}
+        run: python3 tests/test_light_sector_lists.py
       - name: Check missing-art cache placement
         if: ${{ !cancelled() }}
         run: python3 tests/test_missing_art_cache.py
