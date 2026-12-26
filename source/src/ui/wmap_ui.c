@@ -317,6 +317,7 @@ static void sub_565170(WmapCoords* coords);
 static void sub_565230(void);
 static void sub_5656B0(int x, int y, WmapCoords* coords);
 static void wmap_world_refresh_rect(TigRect* rect);
+static int wmap_visible_tile_end(int offset, int size, int tile_size, int count);
 static bool sub_565CF0(WmapNote* note);
 static void sub_565D00(WmapNote* note, TigRect* a2, TigRect* a3);
 static void wmap_note_vbid_lock(WmapNote* note);
@@ -4478,15 +4479,12 @@ void wmap_world_refresh_rect(TigRect* rect)
 
     v2 = &(wmap_info->tiles[min_y * wmap_info->num_hor_tiles + min_x]);
 
-    max_x = tmp_rect.width / v2->rect.width + min_x + 1;
-    if (max_x > wmap_info->num_hor_tiles) {
-        max_x = wmap_info->num_hor_tiles;
-    }
-
-    max_y = tmp_rect.height / v2->rect.height + min_y + 2;
-    if (max_y > wmap_info->num_vert_tiles) {
-        max_y = wmap_info->num_vert_tiles;
-    }
+    // CE: Count tiles from the visible span, not from the window size. With
+    // the view starting partway into a tile, one column more than
+    // width / tile + 1 is visible; the original left it black at the right
+    // edge (Modern's larger map views show it while the map scrolls).
+    max_x = wmap_visible_tile_end(offset_x, tmp_rect.width, v2->rect.width, wmap_info->num_hor_tiles);
+    max_y = wmap_visible_tile_end(offset_y, tmp_rect.height, v2->rect.height, wmap_info->num_vert_tiles);
 
     for (y = min_y; y < max_y; y++) {
         for (x = min_x; x < max_x; x++) {
@@ -5484,3 +5482,29 @@ int modern_map_travel_markers(ModernMapMarker* markers, int capacity)
 }
 
 #include "modern_map_coordinates.inc"
+
+// Returns one past the last tile index that intersects the span
+// [offset, offset + size) of a row or column of `count` tiles.
+static int wmap_visible_tile_end(int offset, int size, int tile_size, int count)
+{
+    int end;
+
+    if (tile_size <= 0 || size <= 0) {
+        return 0;
+    }
+
+    if (offset < 0) {
+        size += offset;
+        offset = 0;
+        if (size <= 0) {
+            return 0;
+        }
+    }
+
+    end = (offset + size - 1) / tile_size + 1;
+    if (end > count) {
+        end = count;
+    }
+
+    return end;
+}

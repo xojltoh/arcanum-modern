@@ -1146,6 +1146,8 @@ static void map_label_target(int* x,int* y)
         *x=map_label_x[i];*y=map_label_y[i];return;
     }
 }
+/* Original label offsets at or past this place the name left of its marker. */
+#define MAP_LABEL_LEFT_OFFSET -20
 static void draw_travel_labels(const ModernMap* map,SDL_FRect dest,float scale)
 {
     ModernMapLabel labels[200];
@@ -1161,12 +1163,24 @@ static void draw_travel_labels(const ModernMap* map,SDL_FRect dest,float scale)
         const char* name=game_text(label->typed
             ?modern_ui_player_text(label->text,PLAYER_NOTE_LIMIT,readable,sizeof(readable)):label->text);
         float width=fminf(text_measure(0,name)+10,dest.w-8);
-        float x=px+14+label->offset_x*scale,y=py-height/2+label->offset_y*scale;
+        /* gamearea.mes offsets are label pixels at the original 1:1 map, not
+         * map distance: scaling them with the map zoom tore labels away from
+         * their markers. A clearly negative x offset means "left of the
+         * marker", sized for the English name; right-align there instead. */
+        float x=label->offset_x<=MAP_LABEL_LEFT_OFFSET?px-width-14:px+14;
+        float y=py-height/2+label->offset_y;
         if(x+width>dest.x+dest.w-4)x=px-width-14;
         x=fmaxf(dest.x+4,fminf(x,dest.x+dest.w-width-4));
+        /* Try the marker's other side at each height before moving a row
+         * further away: zoomed out, crowded names otherwise drifted many rows
+         * up or down on one side, far from their markers. */
+        float other_x=x<px?px+14:px-width-14;
+        other_x=fmaxf(dest.x+4,fminf(other_x,dest.x+dest.w-width-4));
         SDL_FRect rect={x,y,width,height};bool placed=false;
-        for(int slot=0;slot<31 && !placed;slot++) {
+        for(int attempt=0;attempt<62 && !placed;attempt++) {
+            int slot=attempt/2;
             int step=(slot+1)/2*(slot%2?1:-1);
+            rect.x=attempt%2?other_x:x;
             rect.y=fmaxf(dest.y+2,fminf(y+step*(height+2),dest.y+dest.h-height-2));
             placed=true;
             /* Keep names clear of fixed-size markers and their click targets. */
