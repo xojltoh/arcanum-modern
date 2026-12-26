@@ -42,6 +42,7 @@ code = r'''
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #define SDL_arraysize(a) (sizeof(a) / sizeof((a)[0]))
 typedef int tig_art_id_t;
 typedef struct { float x, y, w, h; } SDL_FRect;
@@ -69,6 +70,9 @@ static void object_list_party(int64_t obj, ObjectList* l) { (void)obj; l->head =
 static void object_list_destroy(ObjectList* l) { l->head = NULL; lists--; }
 static int64_t obj_field_int64_get(int64_t obj, int field) { (void)field; return obj; }
 #define OBJ_F_LOCATION 0
+static int logs, log_count, log_city;
+static void town_notes_log(const char* event, int previous, int selected, int count, const char* outcome)
+{ (void)previous; if (strcmp(event, "markers") || strcmp(outcome, "modern_view")) abort(); logs++; log_count = count; log_city = selected; }
 static void townmap_loc_to_coords(int* tmi, int64_t loc, int* x, int* y) { (void)tmi; (void)loc; *x = 9000; *y = 7000; }
 static SDL_FRect drawn[16]; static tig_art_id_t drawn_art[16]; static int drawn_count;
 static int draw_art_id(tig_art_id_t id, SDL_FRect rect, bool fit) { (void)fit; drawn_art[drawn_count] = id; drawn[drawn_count++] = rect; return 0; }
@@ -87,6 +91,9 @@ int main(void)
     if (n != 5 || lists) { printf("expected 5 markers and no leaked lists, got %d/%d\n", n, lists); return 1; }
     if (m[1].x != 12000 || m[1].y != 9000 || m[1].art_id != 101 || m[1].width != 20 || m[1].height != 24
         || m[3].art_id != 102 || m[4].x != 9000 || m[4].y != 7000) { printf("wrong markers\n"); return 1; }
+    if (logs != 1 || log_count != 5 || log_city != 7) { printf("first marker set must be logged\n"); return 1; }
+    modern_map_local_markers(m, 8);
+    if (logs != 1) { printf("an unchanged marker set must not be logged again\n"); return 1; }
     if (modern_map_local_markers(m, 2) != 2) { printf("capacity not respected\n"); return 1; }
     dword_66D878 = 3;
     if (modern_map_local_markers(m, 8) != 2) { printf("notes of another town must be skipped\n"); return 1; }

@@ -34,7 +34,8 @@ A failed write retains the old collection in memory. It is not displayed or
 editable on another city's map. A failed read is not treated as an empty file;
 malformed headers and strings are rejected without publishing a partial list.
 `ArcanumModern/map-notes.log` records owner IDs, counts and read/write outcomes,
-without annotation text. It rotates at 1 MiB to `map-notes.previous.log`, with at
+without annotation text. A `markers` record gives the number of notes and party
+crosses the modern map draws when a town or that number changes. It rotates at 1 MiB to `map-notes.previous.log`, with at
 most 20 records per second.
 
 Existing TMN files store the city only in their filename, not in individual

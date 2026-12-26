@@ -33,7 +33,8 @@ a scenery sprite remains part of that sprite.
 
 The interface displays tiles at its native resolution. Exploration fog is
 calculated by `townmap_tile_blit_info`. Party markers, routes, notes and localized
-labels are drawn separately by the game. A missing or incomplete map uses the
+labels are drawn separately over the whole view; markers and notes keep their
+native size at every zoom. A missing or incomplete map uses the
 original rendering. The texture cache holds up to 32 tiles.
 
 ## Cache format and validation

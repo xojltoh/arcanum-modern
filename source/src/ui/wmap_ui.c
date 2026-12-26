@@ -5278,6 +5278,12 @@ int modern_map_local_markers(ModernMapMarker* markers, int capacity)
         }
         object_list_destroy(&objects);
     }
+    static int logged_city = -1, logged_count = -1;
+    if (wmap_ui_townmap != logged_city || count != logged_count) {
+        town_notes_log("markers", dword_66D878, wmap_ui_townmap, count, "modern_view");
+        logged_city = wmap_ui_townmap;
+        logged_count = count;
+    }
     return count;
 }
 
