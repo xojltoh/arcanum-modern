@@ -176,6 +176,7 @@ static int sub_51BE30(TigArtHeader* hdr);
 static void sub_51BE50(TigFile* stream, TigArtHeader* hdr, TigPalette** palette_tbl);
 static void sub_51BF20(TigArtHeader* hdr);
 static bool art_read_header(TigArtHeader* hdr, TigFile* stream);
+static int art_stretch_span(int count, float ratio, int available);
 
 // 0x5BE880
 static int dword_5BE880[16] = {
@@ -3176,10 +3177,22 @@ int art_blit(int cache_entry_index, TigArtBlitInfo* blit_info)
     }
 
     if (stretched) {
-        src_rect.x += (int)((float)(dst_rect.x - tmp_rect.x) / width_ratio);
-        src_rect.y += (int)((float)(dst_rect.y - tmp_rect.y) / height_ratio);
-        src_rect.width -= (int)((float)(tmp_rect.width - dst_rect.width) / width_ratio);
-        src_rect.height -= (int)((float)(tmp_rect.height - dst_rect.height) / height_ratio);
+        // CE: Destination pixels clipped away cover `ratio` source pixels
+        // each. Dividing skipped too far into the frame when the art was
+        // enlarged, so the stretched loops below read past its pixels.
+        src_rect.x += (int)((float)(dst_rect.x - tmp_rect.x) * width_ratio);
+        src_rect.y += (int)((float)(dst_rect.y - tmp_rect.y) * height_ratio);
+        src_rect.width -= (int)((float)(tmp_rect.width - dst_rect.width) * width_ratio);
+        src_rect.height -= (int)((float)(tmp_rect.height - dst_rect.height) * height_ratio);
+
+        // CE: Rounding can still let the last column or row step one source
+        // pixel past the clipped frame. Drop destination pixels it would need.
+        dst_rect.width = art_stretch_span(dst_rect.width, width_ratio, src_rect.width);
+        dst_rect.height = art_stretch_span(dst_rect.height, height_ratio, src_rect.height);
+        if (dst_rect.width <= 0 || dst_rect.height <= 0) {
+            tig_video_buffer_unlock(blit_info->dst_video_buffer);
+            return TIG_OK;
+        }
     } else {
         src_rect.x += dst_rect.x - tmp_rect.x;
         src_rect.y += dst_rect.y - tmp_rect.y;
@@ -5990,4 +6003,28 @@ bool art_read_header(TigArtHeader* hdr, TigFile* stream)
     if (tig_file_fseek(stream, 4 * MAX_ROTATIONS, SEEK_CUR) != 0) return false;
 
     return true;
+}
+
+// Returns how many of `count` destination pixels the stretched loops in
+// art_blit can draw while every source index they read stays below
+// `available`. Mirrors their error accumulation exactly.
+static int art_stretch_span(int count, float ratio, int available)
+{
+    float error = 0.5f;
+    int index = 0;
+    int i;
+
+    for (i = 0; i < count; i++) {
+        if (index >= available) {
+            return i;
+        }
+
+        error += ratio;
+        while (error > 1.0f) {
+            index++;
+            error -= 1.0f;
+        }
+    }
+
+    return count;
 }
