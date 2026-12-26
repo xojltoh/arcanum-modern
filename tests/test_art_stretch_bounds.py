@@ -35,7 +35,16 @@ code = r'''
 #define TIG_OK 0
 #define TIG_ERR_GENERIC 1
 typedef struct { int x, y, width, height; } TigRect;
-typedef struct { TigRect* src_rect; TigRect* dst_rect; int dst_video_buffer; } TigArtBlitInfo;
+typedef unsigned int tig_art_id_t;
+typedef struct { TigRect* src_rect; TigRect* dst_rect; int dst_video_buffer; tig_art_id_t art_id; } TigArtBlitInfo;
+static long clamps;
+static void art_stretch_log(tig_art_id_t art_id, int width, int height, int kept_width, int kept_height,
+    float width_ratio, float height_ratio)
+{
+    (void)art_id; (void)width_ratio; (void)height_ratio;
+    if (kept_width > width || kept_height > height) abort();
+    clamps++;
+}
 typedef struct { int width, height; } VideoBufferData;
 static void tig_video_buffer_unlock(int buffer) { (void)buffer; }
 static int tig_rect_intersection(const TigRect* a, const TigRect* b, TigRect* r)
@@ -111,7 +120,8 @@ int main(void)
             blits++;
         }
     }
-    printf("PASS: %ld stretched, clipped blits stay inside their frames\n", blits);
+    if (clamps == 0) { puts("trimmed spans must be logged"); return 1; }
+    printf("PASS: %ld stretched, clipped blits stay inside their frames (%ld trimmed spans logged)\n", blits, clamps);
     return 0;
 }
 '''.replace('SPAN', span).replace('CLIP', clip)
@@ -121,6 +131,54 @@ int main(void)
 assert '(float)(dst_rect.x - tmp_rect.x) * width_ratio' in art, 'clipped destination must be scaled by the ratio'
 assert 'art_stretch_span(dst_rect.width, width_ratio, src_rect.width)' in art, 'stretched width must be trimmed'
 assert 'art_stretch_span(dst_rect.height, height_ratio, src_rect.height)' in art, 'stretched height must be trimmed'
+
+# The trim log: one record per second, rotating at 1 MiB, in ArcanumModern/.
+log_start = art.index('static void art_stretch_log(tig_art_id_t art_id, int width, int height, int kept_width, int kept_height,\n    float width_ratio, float height_ratio)\n{')
+log_fn = art[log_start:art.index('\n}\n', log_start) + 3]
+log_code = r'''
+#include <errno.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+typedef uint64_t Uint64;
+typedef unsigned int tig_art_id_t;
+static Uint64 now_ms = 7000;
+static Uint64 SDL_GetTicks(void) { return now_ms; }
+LOG
+static long size(const char* path) { FILE* f = fopen(path, "rb"); if (!f) return -1; fseek(f, 0, SEEK_END); long n = ftell(f); fclose(f); return n; }
+int main(void)
+{
+    art_stretch_log(0x12345678u, 300, 200, 299, 200, 0.25f, 0.5f);
+    art_stretch_log(0x12345678u, 300, 200, 299, 200, 0.25f, 0.5f); /* same second: dropped */
+    char line[256] = { 0 };
+    FILE* f = fopen("ArcanumModern/art-blit.log", "rb");
+    if (!f || !fgets(line, sizeof(line), f) || fgetc(f) != EOF) { puts("expected exactly one record"); return 1; }
+    fclose(f);
+    if (strcmp(line, "ticks_ms=7000 event=stretch_clamped art=0x12345678 span=300x200 kept=299x200 ratio_milli=250x500\n")) {
+        printf("unexpected record: %s", line); return 1;
+    }
+    /* Fill past 1 MiB: the next record rotates the log. */
+    f = fopen("ArcanumModern/art-blit.log", "ab");
+    for (int i = 0; i < 1024 * 1024; i++) fputc('x', f);
+    fclose(f);
+    now_ms += 1000;
+    art_stretch_log(1, 10, 10, 9, 9, 1.0f, 1.0f);
+    if (size("ArcanumModern/art-blit.previous.log") < 1024 * 1024 || size("ArcanumModern/art-blit.log") > 200) {
+        puts("log did not rotate"); return 1;
+    }
+    puts("PASS: trimmed stretched blits are logged once per second with rotation");
+    return 0;
+}
+'''.replace('LOG', log_fn)
+
+with tempfile.TemporaryDirectory() as tmp:
+    (Path(tmp) / 'ArcanumModern').mkdir()
+    (Path(tmp) / 'log.c').write_text(log_code)
+    cc = os.environ.get('CC', 'cc').split()
+    subprocess.run(cc + ['-std=c11', '-Wall', '-Werror', '-fsanitize=address,undefined', '-fno-sanitize-recover=all',
+                         str(Path(tmp) / 'log.c'), '-o', str(Path(tmp) / 'log')], check=True)
+    print(subprocess.run([str(Path(tmp) / 'log')], check=True, stdout=subprocess.PIPE, text=True, cwd=tmp).stdout.strip())
 
 with tempfile.TemporaryDirectory() as tmp:
     src = Path(tmp) / 'stretch.c'

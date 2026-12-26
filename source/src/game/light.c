@@ -1,5 +1,7 @@
 #include "game/light.h"
 
+#include "game/modern_diagnostic_log.h"
+
 #include "game/critter.h"
 #include "game/gamelib.h"
 #include "game/object.h"
@@ -77,6 +79,7 @@ static void light_render_internal(GameDrawInfo* draw_info);
 static void sub_4DF1D0(TigRect* rect);
 static void light_anchor_xy(int64_t sx, int64_t sy, int64_t* x, int64_t* y);
 static void light_detach_everywhere(Light* light);
+static void light_sectors_log(const char* event, const Light* light, int count);
 
 // 0x5B9044
 static int dword_5B9044[] = {
@@ -2577,7 +2580,13 @@ static void light_anchor_xy(int64_t sx, int64_t sy, int64_t* x, int64_t* y)
         return;
     }
 
-    location_xy(LOCATION_MAKE(0, 0), &rx, &ry);
+    static Uint64 last_off_map;
+    if (last_off_map == 0 || SDL_GetTicks() - last_off_map >= 1000) {
+        last_off_map = SDL_GetTicks();
+        light_sectors_log("off_map_anchor", NULL, 0);
+    }
+
+    location_xy(LOCATION_MAKE((int64_t)0, (int64_t)0), &rx, &ry);
     dx = (sx - rx) % 40;
     dy = (sy - ry) % 20;
     if (dx < 0) dx += 40;
@@ -2586,11 +2595,36 @@ static void light_anchor_xy(int64_t sx, int64_t sy, int64_t* x, int64_t* y)
     *y = sy - dy;
 }
 
+/* ArcanumModern/light-sectors.log: stale sector entries removed before a light
+ * is freed, and off-map anchors. Runtime handles and counts only; at most 20
+ * records per second, with off-map anchors limited to one per second. */
+static void light_sectors_log(const char* event, const Light* light, int count)
+{
+    static Uint64 window;
+    static int entries;
+    Uint64 now = SDL_GetTicks();
+    if (now - window >= 1000) {
+        window = now;
+        entries = 0;
+    }
+    if (entries++ >= 20) {
+        return;
+    }
+
+    char line[160];
+    snprintf(line, sizeof(line), "ticks_ms=%llu event=%s light=%p count=%d",
+        (unsigned long long)now, event, (const void*)light, count);
+    modern_diagnostic_log_append("ArcanumModern/light-sectors.log",
+        "ArcanumModern/light-sectors.previous.log", line);
+}
+
 static Light* light_detach_target;
+static int light_detach_count;
 
 static bool light_detach_from_sector(Sector* sector)
 {
     while (sector_light_list_remove(&(sector->lights), light_detach_target)) {
+        light_detach_count++;
     }
     return true;
 }
@@ -2602,6 +2636,10 @@ static bool light_detach_from_sector(Sector* sector)
 static void light_detach_everywhere(Light* light)
 {
     light_detach_target = light;
+    light_detach_count = 0;
     sector_enumerate(light_detach_from_sector);
     light_detach_target = NULL;
+    if (light_detach_count > 0) {
+        light_sectors_log("stale_entries", light, light_detach_count);
+    }
 }

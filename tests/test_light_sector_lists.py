@@ -30,6 +30,18 @@ code = r'''
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
+typedef uint64_t Uint64;
+static Uint64 now_ms = 10000;
+static Uint64 SDL_GetTicks(void) { return now_ms; }
+static char last_line[192], last_path[64], last_previous[80]; static int log_lines;
+static void modern_diagnostic_log_append(const char* path, const char* previous, const char* line)
+{
+    snprintf(last_path, sizeof(last_path), "%s", path); snprintf(last_previous, sizeof(last_previous), "%s", previous);
+    snprintf(last_line, sizeof(last_line), "%s", line); log_lines++;
+}
+struct Light;
+static void light_sectors_log(const char* event, const struct Light* light, int count);
 #define OBJ_HANDLE_NULL 0
 #define LF_MODIFIED 0x80000000u
 
@@ -104,7 +116,8 @@ static void location_xy(int64_t loc, int64_t* sx, int64_t* sy)
 }
 ''' + fn('void sub_4DD320(Light* light, int64_t loc, int offset_x, int offset_y)') \
     + fn('static void light_anchor_xy(int64_t sx, int64_t sy, int64_t* x, int64_t* y)') \
-    + 'static Light* light_detach_target;\n' \
+    + 'static Light* light_detach_target;\nstatic int light_detach_count;\n' \
+    + fn('static void light_sectors_log(const char* event, const Light* light, int count)') \
     + fn('static bool light_detach_from_sector(Sector* sector)') \
     + fn('static void light_detach_everywhere(Light* light)') + r'''
 static int entries(Light* light)
@@ -164,8 +177,18 @@ int main(void)
     sector_light_list_add(&sectors[2].lights, &torch);
     sector_light_list_add(&sectors[2].lights, &torch);
     sector_light_list_add(&sectors[2].lights, &lamp);
+    log_lines = 0;
     light_detach_everywhere(&torch);
     assert(entries(&torch) == 0 && in_sector(2, &lamp) == 1);
+    /* ... and logs how many it found, with the runtime handle only. */
+    char expected[160];
+    snprintf(expected, sizeof(expected), "ticks_ms=10000 event=stale_entries light=%p count=3", (void*)&torch);
+    assert(log_lines == 1 && !strcmp(last_line, expected));
+    assert(!strcmp(last_path, "ArcanumModern/light-sectors.log") && !strcmp(last_previous, "ArcanumModern/light-sectors.previous.log"));
+    /* A clean free (sub_4D9510 already removed its only entry) logs nothing. */
+    reset(true, true);
+    light_detach_everywhere(&torch);
+    assert(log_lines == 1);
 
     /* Anchor: a valid corner keeps the engine's tile anchor ... */
     int64_t x, y, tx, ty;
@@ -173,7 +196,9 @@ int main(void)
     light_anchor_xy(500, 300, &x, &y);
     location_xy(LOCATION_MAKE(2, 5), &tx, &ty);
     assert(x == tx && y == ty);
-    /* ... and an off-map corner aligns to the 40x20 tile lattice at or before it. */
+    assert(log_lines == 1);
+    /* ... and an off-map corner aligns to the 40x20 tile lattice at or before it,
+     * logging at most once per second. */
     location_ok = 0;
     for (int64_t sx = -100000; sx <= 100000; sx += 997) {
         for (int64_t sy = -50000; sy <= 50000; sy += 499) {
@@ -182,6 +207,12 @@ int main(void)
             assert((x - location_origin_x) % 40 == 0 && (y - location_origin_y) % 20 == 0);
         }
     }
+    assert(log_lines == 2 && strstr(last_line, "event=off_map_anchor"));
+    now_ms += 1000; light_anchor_xy(-5, -5, &x, &y);
+    assert(log_lines == 3);
+    /* At most 20 records per second overall. */
+    for (int i = 0; i < 40; i++) light_sectors_log("stale_entries", &torch, 1);
+    assert(log_lines == 3 + 19);
     puts("PASS: lights leave their old sector list, are never listed twice, freeing sweeps stale entries, off-map corners stay on the tile lattice");
     return 0;
 }
