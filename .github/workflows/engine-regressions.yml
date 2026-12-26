@@ -28,6 +28,7 @@ jobs:
             /shared/world_updates_codec.h
             /source/first_party/tig/src/database.c
             /source/first_party/tig/src/art.c
+            /source/first_party/tig/src/video.c
             /source/first_party/tig/include/tig/art.h
             /source/first_party/tig/include/tig/types.h
             /source/first_party/tig/include/tig/database.h
@@ -122,6 +123,9 @@ jobs:
       - name: Check random encounter save counters
         if: ${{ !cancelled() }}
         run: python3 tests/test_wmap_encounter_save.py
+      - name: Check that every present applies the brightness
+        if: ${{ !cancelled() }}
+        run: python3 tests/test_brightness_presents.py
       - name: Check movie audio synchronization
         if: ${{ !cancelled() }}
         run: python3 tests/test_movie_audio_sync.py

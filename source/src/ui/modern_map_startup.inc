@@ -93,6 +93,7 @@ static bool prepare_maps(const char* executable, bool manual)
         SDL_FRect choices[MAP_CHOICES];
         modern_map_dialog_clear_frame(renderer);
         draw_map_dialog(asking, manual, failed, status, fraction, !progress.total, selection, clicked, choices);
+        tig_video_apply_gamma(renderer);
         SDL_RenderPresent(renderer);
         int count = asking ? MAP_CHOICES : 1;
         SDL_Event event;

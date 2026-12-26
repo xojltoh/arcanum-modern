@@ -3870,8 +3870,11 @@ static bool mainmenu_present_loading_label(const char* text)
     bool drawn = SDL_SetRenderLogicalPresentation(renderer, width, height, SDL_LOGICAL_PRESENTATION_DISABLED)
         && SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255)
         && SDL_RenderClear(renderer)
-        && SDL_RenderTexture(renderer, label, NULL, &destination)
-        && SDL_RenderPresent(renderer);
+        && SDL_RenderTexture(renderer, label, NULL, &destination);
+    if (drawn) {
+        tig_video_apply_gamma(renderer);
+        drawn = SDL_RenderPresent(renderer);
+    }
     SDL_SetRenderDrawColor(renderer, r, g, b, a);
     SDL_SetRenderLogicalPresentation(renderer, logical_width, logical_height, presentation);
     SDL_DestroyTexture(label);
