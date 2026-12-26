@@ -433,11 +433,20 @@ static void sheet_skills_panel(int64_t obj,SDL_FRect board)
         sheet_readout(2,caption,sheet_rect(board,520,y+2,166,18),false,active?SHEET_GOLD:SHEET_IVORY);
         snprintf(caption,sizeof(caption),"%d / 5",value);
         sheet_readout(0,caption,sheet_rect(board,688,y+2,36,18),true,SHEET_IVORY);
-        if(tube && effective>0) {
-            int filled=tube->width*SDL_min(20,effective)/20;
-            SDL_FRect src={0,0,(float)filled,(float)tube->height};
-            SDL_FRect dst=sheet_texture?sheet_rect(board,562,y+26,filled,21):sheet_rect(board,562,y+24,filled,tube->height);
-            SDL_RenderTexture(renderer,tube->texture,&src,&dst);
+        if(tube) {
+            SDL_FRect bar=sheet_rect(board,562,y+(sheet_texture?26:24),tube->width,sheet_texture?21:tube->height);
+            int level=SDL_clamp(effective,0,20);
+            if(level) {
+                SDL_FRect src={0,0,tube->width*level/20.f,(float)tube->height};
+                SDL_FRect dst=bar;
+                dst.w=bar.w*level/20;
+                SDL_RenderTexture(renderer,tube->texture,&src,&dst);
+            }
+            // Each purchased point normally spans four effective skill levels.
+            for(int tick=1;tick<20;tick++) {
+                float x=bar.x+bar.w*tick/20;
+                fill((SDL_FRect){x-1,bar.y,2,bar.h},tick%4?(SDL_Color){9,6,3,200}:MUTED);
+            }
         }
         sheet_adjust_button(sheet_rect(board,521,y+21,29,30),600+row*2,625,editable);
         sheet_adjust_button(sheet_rect(board,695,y+21,29,30),601+row*2,624,

@@ -126,6 +126,9 @@ jobs:
       - name: Check full companion inventory hit targets
         if: ${{ !cancelled() }}
         run: python3 tests/test_companion_grid.py
+      - name: Check effective skill bar segments
+        if: ${{ !cancelled() }}
+        run: python3 tests/test_sheet_skill_bar.py
       - name: Check missing-art cache placement
         if: ${{ !cancelled() }}
         run: python3 tests/test_missing_art_cache.py
