@@ -120,6 +120,9 @@ jobs:
       - name: Check script vicinity across zoom levels
         if: ${{ !cancelled() }}
         run: python3 tests/test_script_vicinity.py
+      - name: Check that repeat visits preserve restock deadlines
+        if: ${{ !cancelled() }}
+        run: python3 tests/test_merchant_restock.py
       - name: Check missing-art cache placement
         if: ${{ !cancelled() }}
         run: python3 tests/test_missing_art_cache.py
