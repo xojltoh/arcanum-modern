@@ -957,8 +957,9 @@ bool map_flush(unsigned int flags)
     bool ok = true;
     char path[TIG_MAX_PATH];
     TigFile* stream;
-    if (!sector_save_retry()) return false;
+    /* Release the sector locks held by faded walls before retrying. */
     wallcheck_flush();
+    if (!sector_save_retry()) return false;
     if (!map_editor) modern_companions_refresh();
     if (!map_save_preprocess()) return false;
     if (map_editor) {

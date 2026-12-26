@@ -1007,6 +1007,9 @@ static bool gamelib_save_impl(const char* name, const char* description)
     save_diagnostic_phase = "eligibility";
     if (modern_tutorial_active() || modern_autosave_is_slot(name)) return false;
     save_diagnostic_phase = "sector_retry";
+    /* Faded walls hold sector locks until wallcheck restores them. Release
+     * them first, as map_flush does, or a retained failure can never retry. */
+    wallcheck_flush();
     if (!sector_save_retry()) return false;
     save_diagnostic_phase = "stage_allocate";
     if (!rw_save_stage(stage)) return false;
