@@ -231,6 +231,9 @@ jobs:
       - name: Check that world map labels stay next to their markers at any zoom
         if: ${{ !cancelled() }}
         run: python3 tests/test_world_map_label_offsets.py
+      - name: Check that town map notes and crosses cover the whole camera view
+        if: ${{ !cancelled() }}
+        run: python3 tests/test_town_map_markers.py
       - name: Check startup dialog layout and keyboard choices
         if: ${{ !cancelled() }}
         run: python3 tests/test_startup_dialogs.py
