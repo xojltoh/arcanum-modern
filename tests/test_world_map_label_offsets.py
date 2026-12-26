@@ -7,9 +7,14 @@ the name goes left of the marker, sized for the English text. Modern multiplied
 them by the map zoom while the text keeps its size, so zoomed in the names
 drifted hundreds of pixels away from their markers.
 
-This builds the label x/y placement from modern_panels.inc and checks that
+Zoomed out, crowded names also drifted many rows up or down on one side of
+their marker (Ancient Shipwreck ended at the top edge of the map) because the
+search for a free spot never tried the marker's other side.
+
+This builds the label placement from modern_panels.inc and checks that
 left-offset labels end just left of their marker at every zoom, other labels
-start just right of it, and y offsets do not grow with zoom.
+start just right of it, y offsets do not grow with zoom, and a name blocked on
+one side moves to the free other side at the same height.
 """
 from pathlib import Path
 import os, re, subprocess, tempfile
@@ -26,8 +31,12 @@ place = re.sub(r'text_measure\(0,name\)', 'text_width', place)
 define = re.search(r'#define MAP_LABEL_LEFT_OFFSET .*', panels)
 assert define, 'missing MAP_LABEL_LEFT_OFFSET'
 
+search_start = body.index('        x=fmaxf(dest.x+4,fminf(x,dest.x+dest.w-width-4));\n') + len('        x=fmaxf(dest.x+4,fminf(x,dest.x+dest.w-width-4));\n')
+search = body[search_start:body.index('        if(!placed)continue;')]
+
 code = r'''
 #include <math.h>
+#include <stdbool.h>
 #include <stdio.h>
 typedef struct { float x, y, w, h; } SDL_FRect;
 typedef struct { int offset_x, offset_y; } ModernMapLabel;
@@ -45,16 +54,36 @@ PLACE
     if (fabsf(y - (py - height / 2 + oy)) > 0.5f) { fprintf(stderr, "y offset %d grew with zoom %.1f\n", oy, scale); return 1; }
     return 0;
 }
+static SDL_FRect map_marker_rects[8], map_label_rects[8];
+static int map_marker_count, map_label_count;
+/* A name whose usual right-hand spot is taken must use the free left side at
+ * the same height instead of drifting rows away. */
+static int check_other_side(void)
+{
+    SDL_FRect dest = { 0, 0, 2000, 1500 };
+    float px = 1000, py = 700, height = 20, width = 150, x = px + 14, y = py - height / 2;
+    map_marker_count = 1;
+    map_marker_rects[0] = (SDL_FRect){ px - 12, py - 12, 24, 24 };
+    map_label_count = 1;
+    map_label_rects[0] = (SDL_FRect){ px + 10, py - 120, 200, 240 }; /* right side fully taken */
+SEARCH
+    if (!placed || fabsf(rect.y - y) > 0.5f || rect.x + rect.w > px - 13) {
+        fprintf(stderr, "blocked label went to %.1f,%.1f instead of the free left side at %.1f\n", rect.x, rect.y, y);
+        return 1;
+    }
+    return 0;
+}
 int main(void)
 {
+    if (check_other_side()) return 1;
     const int offsets[][2] = { { -140, 0 }, { -120, -15 }, { -80, 10 }, { -60, 10 }, { -40, -15 }, { -5, 15 }, { 0, 0 }, { 0, -15 } };
     for (unsigned i = 0; i < sizeof(offsets) / sizeof(offsets[0]); i++)
         for (float scale = 0.5f; scale <= 4.0f; scale += 0.5f)
             if (check(offsets[i][0], offsets[i][1], scale, 2000, 1500)) return 1;
-    puts("PASS: world map labels stay next to their markers at every zoom");
+    puts("PASS: world map labels stay next to their markers at every zoom and use the free side before moving rows");
     return 0;
 }
-'''.replace('DEFINE', define.group(0)).replace('PLACE', place)
+'''.replace('DEFINE', define.group(0)).replace('PLACE', place).replace('SEARCH', search)
 
 with tempfile.TemporaryDirectory() as tmp:
     src = Path(tmp) / 'labels.c'

@@ -1171,9 +1171,16 @@ static void draw_travel_labels(const ModernMap* map,SDL_FRect dest,float scale)
         float y=py-height/2+label->offset_y;
         if(x+width>dest.x+dest.w-4)x=px-width-14;
         x=fmaxf(dest.x+4,fminf(x,dest.x+dest.w-width-4));
+        /* Try the marker's other side at each height before moving a row
+         * further away: zoomed out, crowded names otherwise drifted many rows
+         * up or down on one side, far from their markers. */
+        float other_x=x<px?px+14:px-width-14;
+        other_x=fmaxf(dest.x+4,fminf(other_x,dest.x+dest.w-width-4));
         SDL_FRect rect={x,y,width,height};bool placed=false;
-        for(int slot=0;slot<31 && !placed;slot++) {
+        for(int attempt=0;attempt<62 && !placed;attempt++) {
+            int slot=attempt/2;
             int step=(slot+1)/2*(slot%2?1:-1);
+            rect.x=attempt%2?other_x:x;
             rect.y=fmaxf(dest.y+2,fminf(y+step*(height+2),dest.y+dest.h-height-2));
             placed=true;
             /* Keep names clear of fixed-size markers and their click targets. */
