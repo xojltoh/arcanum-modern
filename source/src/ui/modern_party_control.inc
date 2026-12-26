@@ -48,6 +48,11 @@ static bool party_can_control(int64_t obj)
         && (!(obj_field_int32_get(obj,OBJ_F_SPELL_FLAGS)&OSF_MIND_CONTROLLED) || critter_can_command_familiar(obj));
 }
 
+bool modern_party_can_control(int64_t obj)
+{
+    return party_can_control(obj);
+}
+
 int64_t modern_party_selected(void)
 {
     /* Initiative temporarily owns input. Revalidate the exploration guide on return. */

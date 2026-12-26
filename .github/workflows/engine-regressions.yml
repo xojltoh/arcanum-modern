@@ -223,6 +223,12 @@ jobs:
           python3 tests/test_tutorial_start.py
           python3 tests/test_tutorial_content.py
           python3 tests/test_shared_turns.py
+      - name: Check party member selection and key bindings
+        if: ${{ !cancelled() }}
+        run: |
+          python3 tests/test_party_cycle.py
+          python3 tests/test_combat_binding.py
+          python3 tests/test_qol_preferences.py
       - name: Check persistent quick slots and inventory references
         if: ${{ !cancelled() }}
         run: |

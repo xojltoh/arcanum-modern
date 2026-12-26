@@ -219,6 +219,7 @@ Choose an AZERTY or QWERTY preset or customize controls in **Options → Key bin
 | End turn | E |
 | Move (follow camera) or pan (free camera) | WASD or ZQSD on AZERTY. Arrow keys also pan. |
 | Hide or restore the HUD in either camera mode | U |
+| Previous / next party member during exploration | `[` / `]` (the same physical keys on every layout: `^` / `$` on AZERTY) |
 | Zoom the world or a map | Mouse wheel |
 | Use a quick slot | 1–0 |
 | Assign a quick slot | Hover over an item, spell or skill and press 1–0, or drag it to the bar |

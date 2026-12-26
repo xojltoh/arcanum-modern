@@ -3670,7 +3670,7 @@ static bool handle_binding_event(SDL_Event* event)
             follow_walk_taps|=1U<<(i-KB_UP);
         return true;
     }
-    const int actions[]={2,0,1,3,6,5,8,9,951,950,1100,-1,-1,-1,-1,7,-1,952,1112};
+    const int actions[]={2,0,1,3,6,5,8,9,951,950,1100,-1,-1,-1,-1,7,-1,952,1112,-1,1113,1114};
     int binding=-1;
     for(int i=0;i<KB_COUNT;i++)if(key_is(i,key,mods)){binding=i;break;}
     if(binding==KB_SORT)return true; /* Active only inside the inventory. */

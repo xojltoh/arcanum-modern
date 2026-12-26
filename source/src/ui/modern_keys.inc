@@ -1,14 +1,14 @@
 /* Physical bindings: labels follow the active SDL keyboard layout. */
 enum {KB_INVENTORY,KB_JOURNAL,KB_CHARACTER,KB_MAP,KB_SPELLS,KB_SKILLS,
     KB_SCHEMATICS,KB_REST,KB_STEALTH,KB_STEAL,KB_END,
-    KB_UP,KB_LEFT,KB_DOWN,KB_RIGHT,KB_COMBAT,KB_SORT,KB_LAST,KB_MODE,KB_HUD,KB_COUNT};
+    KB_UP,KB_LEFT,KB_DOWN,KB_RIGHT,KB_COMBAT,KB_SORT,KB_LAST,KB_MODE,KB_HUD,KB_PARTY_PREVIOUS,KB_PARTY_NEXT,KB_COUNT};
 enum {KEY_SHIFT=1<<16,KEY_MOUSE=1<<17};
 static int key_binding[KB_COUNT];
 /* Original shortcuts, with A/S/W moved to leave physical WASD available. */
 static const int key_defaults[]={SDL_SCANCODE_I,SDL_SCANCODE_L,SDL_SCANCODE_C,SDL_SCANCODE_G,
     SDL_SCANCODE_M,SDL_SCANCODE_K,SDL_SCANCODE_T,SDL_SCANCODE_H,SDL_SCANCODE_H|KEY_SHIFT,SDL_SCANCODE_P,
     SDL_SCANCODE_E,SDL_SCANCODE_W,SDL_SCANCODE_A,SDL_SCANCODE_S,SDL_SCANCODE_D,SDL_SCANCODE_R,KEY_MOUSE|SDL_BUTTON_MIDDLE,SDL_SCANCODE_A|KEY_SHIFT,SDL_SCANCODE_SPACE,
-    SDL_SCANCODE_U};
+    SDL_SCANCODE_U,SDL_SCANCODE_LEFTBRACKET,SDL_SCANCODE_RIGHTBRACKET};
 static const int key_legacy_defaults[]={SDL_SCANCODE_I,SDL_SCANCODE_J,SDL_SCANCODE_C,SDL_SCANCODE_G,
     SDL_SCANCODE_M,SDL_SCANCODE_K,SDL_SCANCODE_T,SDL_SCANCODE_R,SDL_SCANCODE_H,SDL_SCANCODE_P,
     SDL_SCANCODE_E,SDL_SCANCODE_W,SDL_SCANCODE_A,SDL_SCANCODE_S,SDL_SCANCODE_D,SDL_SCANCODE_SPACE|KEY_SHIFT,KEY_MOUSE|SDL_BUTTON_MIDDLE};
@@ -16,7 +16,10 @@ static const int key_legacy_defaults[]={SDL_SCANCODE_I,SDL_SCANCODE_J,SDL_SCANCO
 enum {KEY_ROWS_PER_PAGE=10};
 static const int key_display_order[KB_COUNT]={KB_INVENTORY,KB_SORT,KB_JOURNAL,KB_CHARACTER,
     KB_MAP,KB_SPELLS,KB_SKILLS,KB_SCHEMATICS,KB_REST,KB_STEALTH,KB_STEAL,KB_END,
-    KB_COMBAT,KB_MODE,KB_LAST,KB_HUD,KB_UP,KB_LEFT,KB_DOWN,KB_RIGHT};
+    KB_COMBAT,KB_MODE,KB_LAST,KB_HUD,KB_UP,KB_LEFT,KB_DOWN,KB_RIGHT,KB_PARTY_PREVIOUS,KB_PARTY_NEXT};
+/* Native menu buttons start at 500, so the bindings after KB_HUD use a free range. */
+enum {KEY_ACTION=480,KEY_PARTY_ACTION=678};
+static int key_action(int i){return i<KB_PARTY_PREVIOUS?KEY_ACTION+i:KEY_PARTY_ACTION+i-KB_PARTY_PREVIOUS;}
 static int key_edit=-1,key_page,key_mouse_capture;
 static char key_status[256];
 static const char* tr(const char* fr,const char* en)
@@ -37,6 +40,8 @@ static const char* key_label(int i)
     }
     if(i==KB_LAST)return tr("Dernier raccourci actif","Last active shortcut");
     if(i==KB_HUD)return tr("Afficher / masquer l’interface","Show / hide HUD");
+    if(i==KB_PARTY_PREVIOUS)return tr("Membre précédent du groupe","Previous party member");
+    if(i==KB_PARTY_NEXT)return tr("Membre suivant du groupe","Next party member");
     if(i==KB_SORT)return tr("Trier l’inventaire","Sort inventory");
     if(i==KB_COMBAT)return game_text(modern_intgame_text(1002));
     if(i<8)return game_text(modern_intgame_text(labels[i]));
@@ -96,6 +101,7 @@ static bool key_allowed(int key)
     SDL_Keycode letter=SDL_GetKeyFromScancode(key,SDL_KMOD_NONE,false);
     /* Numbers, modal controls and function keys belong to the engine. */
     return (letter>=SDLK_A && letter<=SDLK_Z) || (key>=SDL_SCANCODE_A && key<=SDL_SCANCODE_Z) || key==SDL_SCANCODE_SPACE
+        || key==SDL_SCANCODE_LEFTBRACKET || key==SDL_SCANCODE_RIGHTBRACKET
         || key==SDL_SCANCODE_UP || key==SDL_SCANCODE_LEFT || key==SDL_SCANCODE_DOWN || key==SDL_SCANCODE_RIGHT;
 }
 static void key_load(void)
@@ -172,7 +178,7 @@ static void draw_key_options(float x,float y,float w)
         int i=key_display_order[index];
         float yy=y+190+row*40;
         option_row(x,yy,w,key_label(i),true);
-        option_button((SDL_FRect){x+option_label_width(w),yy+2,228,36},480+i,
+        option_button((SDL_FRect){x+option_label_width(w),yy+2,228,36},key_action(i),
             key_edit==i?tr("Appuyez sur une touche","Press a key"):key_name(i),key_edit==i,true);
     }
     const char* hint=key_edit>=0?tr("Échap annule. Retour arrière efface le raccourci.","Escape cancels. Backspace clears the binding."):
@@ -193,7 +199,7 @@ static bool key_options_action(int action)
     if(options_tab!=3)return false;
     if(action==460 || action==461){key_gamepad=action==461;key_edit=-1;return true;}
     if(key_gamepad && pad_options_action(action))return true;
-    if(action>=480 && action<480+KB_COUNT){key_edit=action-480;key_status[0]=0;return true;}
+    for(int i=0;i<KB_COUNT;i++)if(action==key_action(i)){key_edit=i;key_status[0]=0;return true;}
     if(action==419 || action==420){
         int next=key_page+(action==419?-1:1);
         if(next>=0 && next*KEY_ROWS_PER_PAGE<KB_COUNT)key_page=next;
@@ -205,7 +211,12 @@ static bool key_options_action(int action)
         if(action!=424){
             key_binding[KB_SORT]=sort;
             const char* keys=action==422?"zqsd":"wasd";
-            for(int j=0;j<4;j++)key_binding[KB_UP+j]=SDL_GetScancodeFromKey(keys[j],NULL);
+            for(int j=0;j<4;j++){
+                int key=SDL_GetScancodeFromKey(keys[j],NULL);
+                /* BÉPO places Z and W on the physical bracket keys. Movement keeps them. */
+                for(int id=KB_PARTY_PREVIOUS;id<=KB_PARTY_NEXT;id++)if(key_binding[id]==key)key_binding[id]=0;
+                key_binding[KB_UP+j]=key;
+            }
         }
         key_edit=-1;key_status[0]=0;key_save();return true;
     }
