@@ -203,6 +203,9 @@ jobs:
       - name: Check that the world map draws every tile its view touches
         if: ${{ !cancelled() }}
         run: python3 tests/test_world_map_tile_columns.py
+      - name: Check that world map labels stay next to their markers at any zoom
+        if: ${{ !cancelled() }}
+        run: python3 tests/test_world_map_label_offsets.py
       - name: Check startup dialog layout and keyboard choices
         if: ${{ !cancelled() }}
         run: python3 tests/test_startup_dialogs.py

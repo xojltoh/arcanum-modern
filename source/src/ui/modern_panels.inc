@@ -1146,6 +1146,8 @@ static void map_label_target(int* x,int* y)
         *x=map_label_x[i];*y=map_label_y[i];return;
     }
 }
+/* Original label offsets at or past this place the name left of its marker. */
+#define MAP_LABEL_LEFT_OFFSET -20
 static void draw_travel_labels(const ModernMap* map,SDL_FRect dest,float scale)
 {
     ModernMapLabel labels[200];
@@ -1161,7 +1163,12 @@ static void draw_travel_labels(const ModernMap* map,SDL_FRect dest,float scale)
         const char* name=game_text(label->typed
             ?modern_ui_player_text(label->text,PLAYER_NOTE_LIMIT,readable,sizeof(readable)):label->text);
         float width=fminf(text_measure(0,name)+10,dest.w-8);
-        float x=px+14+label->offset_x*scale,y=py-height/2+label->offset_y*scale;
+        /* gamearea.mes offsets are label pixels at the original 1:1 map, not
+         * map distance: scaling them with the map zoom tore labels away from
+         * their markers. A clearly negative x offset means "left of the
+         * marker", sized for the English name; right-align there instead. */
+        float x=label->offset_x<=MAP_LABEL_LEFT_OFFSET?px-width-14:px+14;
+        float y=py-height/2+label->offset_y;
         if(x+width>dest.x+dest.w-4)x=px-width-14;
         x=fmaxf(dest.x+4,fminf(x,dest.x+dest.w-width-4));
         SDL_FRect rect={x,y,width,height};bool placed=false;
