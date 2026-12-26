@@ -333,6 +333,10 @@ static void inventory_grid(SDL_FRect r,int legacy_x,int legacy_y,int rows,int sc
 }
 static void equipment_slots(SDL_FRect r,int side,int mode)
 {
+    // The equipment artwork is square. Keep its hit targets on the same scale.
+    float side_length=fminf(r.w,r.h);
+    r.x+=(r.w-side_length)/2;r.y+=(r.h-side_length)/2;
+    r.w=r.h=side_length;
     /* Map each anatomical slot to the engine’s unscaled hit target. */
     const int coords[9][4]={{151,107,64,64},{247,107,32,32},{279,107,32,32},{247,139,64,32},
         {23,170,96,128},{247,171,96,128},{119,171,128,160},{55,107,64,64},{150,331,64,64}};
@@ -693,7 +697,10 @@ static void draw_inventory(void)
             text_in_button((SDL_FRect){left,rack_y-45,cw,37},734,inventory_toggle_label(inv.target_paperdoll),false,true);
         if(inv.merchant)inventory_stock(&inv,rack);
         else if(inv.target_paperdoll)equipment_slots(rack,1,inv.mode);
-        else {
+        else if(inv.rows==12 && !inv.scroll_limit) {
+            float tw=fminf(cw,rack.h*10/12);
+            inventory_grid((SDL_FRect){left+(cw-tw)/2,rack_y,tw,0},8,209,inv.rows,0);
+        } else {
             float tw=fminf(cw-50,510);
             inventory_grid((SDL_FRect){left,rack_y,tw,0},8,inv.mode==INVEN_UI_MODE_BARTER?209:177,inv.rows,inv.scroll);
             menu_button((SDL_FRect){left+tw+6,rack_y,42,46},735,"^",inv.scroll>0);
