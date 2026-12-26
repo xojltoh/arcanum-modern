@@ -200,6 +200,9 @@ jobs:
       - name: Check that zoomed-out views stay inside sector rectangle limits
         if: ${{ !cancelled() }}
         run: python3 tests/test_sector_rect_bounds.py
+      - name: Check that the world map draws every tile its view touches
+        if: ${{ !cancelled() }}
+        run: python3 tests/test_world_map_tile_columns.py
       - name: Check startup dialog layout and keyboard choices
         if: ${{ !cancelled() }}
         run: python3 tests/test_startup_dialogs.py
