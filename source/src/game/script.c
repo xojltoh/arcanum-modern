@@ -2998,6 +2998,24 @@ void script_print_line(ScriptAction* action, ScriptState* state)
     }
 }
 
+// Script loops keep only 100 results. Use the original 800x600 view around
+// the attachee so distant objects cannot crowd out nearby quest targets.
+static void script_list_vicinity(int64_t obj, unsigned int flags, ObjectList* objects)
+{
+    int64_t x, y;
+    LocRect bounds;
+
+    location_xy(obj_field_int64_get(obj, OBJ_F_LOCATION), &x, &y);
+    // location_xy returns the tile's left edge, 40 pixels before its axis.
+    TigRect view = { (int)(x + 40 - 400), (int)(y - 300), 800, 600 };
+    if (location_screen_rect_to_loc_rect(&view, &bounds)) {
+        object_list_rect(&bounds, flags, objects);
+    } else {
+        objects->head = NULL;
+        objects->num_sectors = 0;
+    }
+}
+
 // 0x44B4E0
 int script_resolve_focus_obj(ScriptFocusObject type, int index, ScriptState* state, int64_t* objs, ObjectList* l)
 {
@@ -3044,7 +3062,7 @@ int script_resolve_focus_obj(ScriptFocusObject type, int index, ScriptState* sta
     case SFO_EVERYONE_IN_VICINITY:
     case SFO_ANYONE_IN_VICINITY:
         if (state->invocation->attachee_obj != OBJ_HANDLE_NULL) {
-            object_list_vicinity(state->invocation->attachee_obj, OBJ_TM_PC | OBJ_TM_NPC, l);
+            script_list_vicinity(state->invocation->attachee_obj, OBJ_TM_PC | OBJ_TM_NPC, l);
 
             node = l->head;
             while (node != NULL && cnt < 100) {
@@ -3083,7 +3101,7 @@ int script_resolve_focus_obj(ScriptFocusObject type, int index, ScriptState* sta
     case SFO_EVERY_SCENERY_IN_VICINITY:
     case SFO_ANY_SCENERY_IN_VICINITY:
         if (state->invocation->attachee_obj != OBJ_HANDLE_NULL) {
-            object_list_vicinity(state->invocation->attachee_obj, OBJ_TM_SCENERY, l);
+            script_list_vicinity(state->invocation->attachee_obj, OBJ_TM_SCENERY, l);
 
             node = l->head;
             while (node != NULL && cnt < 100) {
@@ -3100,7 +3118,7 @@ int script_resolve_focus_obj(ScriptFocusObject type, int index, ScriptState* sta
     case SFO_EVERY_CONTAINER_IN_VICINITY:
     case SFO_ANY_CONTAINER_IN_VICINITY:
         if (state->invocation->attachee_obj != OBJ_HANDLE_NULL) {
-            object_list_vicinity(state->invocation->attachee_obj, OBJ_TM_CONTAINER, l);
+            script_list_vicinity(state->invocation->attachee_obj, OBJ_TM_CONTAINER, l);
 
             node = l->head;
             while (node != NULL && cnt < 100) {
@@ -3117,7 +3135,7 @@ int script_resolve_focus_obj(ScriptFocusObject type, int index, ScriptState* sta
     case SFO_EVERY_PORTAL_IN_VICINITY:
     case SFO_ANY_PORTAL_IN_VICINITY:
         if (state->invocation->attachee_obj != OBJ_HANDLE_NULL) {
-            object_list_vicinity(state->invocation->attachee_obj, OBJ_TM_PORTAL, l);
+            script_list_vicinity(state->invocation->attachee_obj, OBJ_TM_PORTAL, l);
 
             node = l->head;
             while (node != NULL && cnt < 100) {
@@ -3137,7 +3155,7 @@ int script_resolve_focus_obj(ScriptFocusObject type, int index, ScriptState* sta
     case SFO_EVERY_ITEM_IN_VICINITY:
     case SFO_ANY_ITEM_IN_VICINITY:
         if (state->invocation->attachee_obj != OBJ_HANDLE_NULL) {
-            object_list_vicinity(state->invocation->attachee_obj, 0x7FE0, l);
+            script_list_vicinity(state->invocation->attachee_obj, 0x7FE0, l);
 
             node = l->head;
             while (node != NULL && cnt < 100) {

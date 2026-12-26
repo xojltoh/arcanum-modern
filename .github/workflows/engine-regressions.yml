@@ -117,6 +117,9 @@ jobs:
       - name: Check stretched art clipping
         if: ${{ !cancelled() }}
         run: python3 tests/test_art_stretch_bounds.py
+      - name: Check script vicinity across zoom levels
+        if: ${{ !cancelled() }}
+        run: python3 tests/test_script_vicinity.py
       - name: Check missing-art cache placement
         if: ${{ !cancelled() }}
         run: python3 tests/test_missing_art_cache.py
