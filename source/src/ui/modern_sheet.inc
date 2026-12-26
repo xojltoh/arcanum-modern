@@ -177,6 +177,8 @@ static void sheet_adjust_button(SDL_FRect r,int action,int art,bool enabled)
 static void sheet_icon(SDL_FRect r,int action,int number,const char* label,bool selected)
 {
     if(sheet_texture) {
+        // Use the original discipline and college glyphs inside the HD bezels.
+        if(action>=660 && action<676 && number>=0)draw_art(number,r,true);
         sheet_face(r,action,true,selected);
         sheet_hint(r,label);
         return;
@@ -326,6 +328,17 @@ static SDL_FRect sheet_vital_face(SDL_FRect board,int index)
     return sheet_centered(board,cx,cy,36,21);
 }
 
+static void sheet_stat_label(SDL_FRect board,int x,int y,int stat,const char* name)
+{
+    // Cover the lettering baked into the board without touching the minus control.
+    SDL_FRect plate=sheet_rect(board,x-50,y-7,47,33);
+    fill(plate,(SDL_Color){17,11,7,255});
+    outline(plate,MUTED);
+    const char* label=stat_short_name(stat);
+    sheet_readout(3,label && *label?game_text(label):name,
+        sheet_rect(board,x-47,y-4,41,27),true,SHEET_IVORY);
+}
+
 static void sheet_stat_control(int64_t obj,int index,SDL_FRect board)
 {
     int value;const char *name,*description;
@@ -335,7 +348,10 @@ static void sheet_stat_control(int64_t obj,int index,SDL_FRect board)
     int y=vital?144+70*index:117+40*((index-2)%4);
     int gap=vital?(sheet_texture?57:56):(sheet_texture?55:54);
     SDL_FRect row=sheet_rect(board,vital?x:x-51,y-8,vital?gap+19:124,35);
-    if(!vital)sheet_region(sheet_rect(board,x-51,y-8,51,35),690+index);
+    if(!vital) {
+        sheet_stat_label(board,x,y,sheet_stats[index],name);
+        sheet_region(sheet_rect(board,x-51,y-8,51,35),690+index);
+    }
     sheet_region(sheet_rect(board,x+19,y-8,gap-19,35),690+index);
     sheet_hint(row,name);
     bool active=sheet_detail_category==0 && sheet_detail_index==index;
