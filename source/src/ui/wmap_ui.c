@@ -4884,6 +4884,13 @@ void wmap_town_refresh_rect(TigRect* rect)
         }
     }
 
+    /* CE: the modern map draws notes, route and crosses for its whole camera
+     * view (modern_map_local_markers); this window only covers the 800x600
+     * area around the player. */
+    if (modern_map_hd) {
+        return;
+    }
+
     art_blit_info.flags = 0;
     art_blit_info.src_rect = &art_src_rect;
     art_blit_info.dst_rect = &art_dst_rect;
@@ -5231,6 +5238,47 @@ bool modern_map_local_point(int index,int* x,int* y)
     if(!wmap_ui_created || wmap_ui_mode!=WMAP_UI_MODE_TOWN || index<0 || index>route->length)return false;
     WmapCoords coords=index?route->waypoints[index-1].coords:wmap_ui_mode_info[wmap_ui_mode].field_3C;
     *x=coords.x;*y=coords.y;return true;
+}
+
+static int modern_map_local_marker(ModernMapMarker* markers, int count, int capacity,
+    int x, int y, WmapNoteType type)
+{
+    if (count >= capacity) return count;
+    markers[count] = (ModernMapMarker){x, y, wmap_note_type_info[type].art_id, false,
+        wmap_note_type_info[type].width, wmap_note_type_info[type].height};
+    return count + 1;
+}
+
+/* Same marks as wmap_town_refresh_rect, as map coordinates for the whole town. */
+int modern_map_local_markers(ModernMapMarker* markers, int capacity)
+{
+    if (!wmap_ui_created || wmap_ui_mode != WMAP_UI_MODE_TOWN) return 0;
+    WmapInfo* info = &wmap_ui_mode_info[WMAP_UI_MODE_TOWN];
+    int count = 0;
+    for (int i = 0; dword_66D878 == wmap_ui_townmap && i < *info->num_notes; i++)
+        count = modern_map_local_marker(markers, count, capacity,
+            info->notes[i].coords.x, info->notes[i].coords.y, WMAP_NOTE_TYPE_QUEST);
+    count = modern_map_local_marker(markers, count, capacity,
+        info->field_3C.x, info->field_3C.y, WMAP_NOTE_TYPE_CROSS);
+    ObjectList objects;
+    ObjectNode* node;
+    int x, y;
+    object_list_all_followers(player_get_local_pc_obj(), &objects);
+    for (node = objects.head; node != NULL; node = node->next) {
+        townmap_loc_to_coords(&wmap_ui_tmi, obj_field_int64_get(node->obj, OBJ_F_LOCATION), &x, &y);
+        count = modern_map_local_marker(markers, count, capacity, x, y, WMAP_NOTE_TYPE_CROSS);
+    }
+    object_list_destroy(&objects);
+    if (tig_net_is_active()) {
+        object_list_party(player_get_local_pc_obj(), &objects);
+        for (node = objects.head; node != NULL; node = node->next) {
+            if (player_is_local_pc_obj(node->obj)) continue;
+            townmap_loc_to_coords(&wmap_ui_tmi, obj_field_int64_get(node->obj, OBJ_F_LOCATION), &x, &y);
+            count = modern_map_local_marker(markers, count, capacity, x, y, WMAP_NOTE_TYPE_CROSS);
+        }
+        object_list_destroy(&objects);
+    }
+    return count;
 }
 
 /* Read native annotations without changing routes, notes or the active city. */

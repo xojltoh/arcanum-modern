@@ -1151,6 +1151,21 @@ static void draw_travel_markers(const ModernMap* map,SDL_FRect dest,float scale)
         draw_art_id(markers[i].art_id,rect,true);
     }
 }
+/* Town notes and crosses keep their native size at every zoom, like the
+ * original 1:1 map, and are drawn for the whole camera view. */
+static void draw_local_markers(const ModernMap* map,SDL_FRect dest,float scale)
+{
+    static ModernMapMarker markers[1024];
+    int count=modern_map_local_markers(markers,SDL_arraysize(markers));
+    for(int i=0;i<count;i++) {
+        float x=dest.x+(markers[i].x-map->offset_x)*scale;
+        float y=dest.y+(markers[i].y-map->offset_y)*scale;
+        float w=markers[i].width>0?markers[i].width:16,h=markers[i].height>0?markers[i].height:16;
+        SDL_FRect rect={x-w/2,y-h/2,w,h};
+        if(rect.x+w<dest.x || rect.y+h<dest.y || rect.x>dest.x+dest.w || rect.y>dest.y+dest.h)continue;
+        draw_art_id(markers[i].art_id,rect,false);
+    }
+}
 static int map_label_x[200],map_label_y[200];
 static void map_label_target(int* x,int* y)
 {
@@ -1347,6 +1362,7 @@ static void draw_map(void)
             outline((SDL_FRect){xx-radius-2,yy-radius-2,radius*2+4,radius*2+4},GOLD);
         }
     }
+    if(local)draw_local_markers(&map,dest,scale);
     if(travel){draw_travel_markers(&map,dest,scale);draw_travel_labels(&map,dest,scale);}
     draw_map_memos(&map,dest,scale);
     SDL_SetRenderClipRect(renderer,clipped?&saved_clip:NULL);
