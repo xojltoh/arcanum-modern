@@ -21,6 +21,9 @@ typedef struct {Point position;Color color;Point tex_coord;} SDL_Vertex;
 typedef int SDL_BlendMode;
 enum {SDL_BLENDMODE_BLEND};
 typedef int TigVideoBuffer;
+typedef unsigned Uint32;typedef unsigned long long Uint64;
+typedef struct {int width,height,pitch;void* pixels;} TigVideoBufferData;
+enum {TIG_OK};
 typedef struct {int flags,lerp_colors[4];} TigVideoBufferBlitInfo;
 typedef struct {int townmap,width,height,offset_x,offset_y;} ModernMap;
 static struct {int columns,rows,width,height;} map_local={3,1,300,100};
@@ -43,9 +46,16 @@ static TigVideoBuffer* modern_map_local_tile(int index){
     assert(waitable || known[index]);loads[index]++;static int buffer;buffer=index;return &buffer;
 }
 static void modern_map_local_tile_release(int index){}
-static SDL_Texture* texture_from_buffer(TigVideoBuffer* b,float* w,float* h){
-    SDL_Texture* t=malloc(sizeof(*t));t->id=*b;return t;
+static Uint32 tile_pixels[4*4];
+static int tig_video_buffer_lock(TigVideoBuffer* b){return TIG_OK;}
+static void tig_video_buffer_unlock(TigVideoBuffer* b){}
+static int tig_video_buffer_data(TigVideoBuffer* b,TigVideoBufferData* d){
+    *d=(TigVideoBufferData){4,4,4*sizeof(Uint32),tile_pixels};return TIG_OK;
 }
+static SDL_Texture* rgba_texture(int w,int h,Uint32* pixels){
+    assert(w==4 && h==4);SDL_Texture* t=malloc(sizeof(*t));t->id=w;return t;
+}
+static Uint64 SDL_GetTicksNS(void){return 0;}
 static void SDL_DestroyTexture(SDL_Texture* texture){if(texture){destroyed++;free(texture);}}
 static SDL_FRect map_pixel_rect(SDL_FRect r){return r;}
 static void SDL_RenderTexture(void* r,SDL_Texture* t,void* src,SDL_FRect* dst){renders++;}
