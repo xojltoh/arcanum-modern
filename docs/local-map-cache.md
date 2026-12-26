@@ -36,6 +36,16 @@ calculated by `townmap_tile_blit_info`. Party markers, routes, notes and localiz
 labels are drawn separately by the game. A missing or incomplete map uses the
 original rendering. The texture cache holds up to 32 tiles.
 
+The original rendering draws the game's 256 × 256 tiles. New tiles are converted
+for at most 4 ms per frame; the rest appear over the following frames. Tiles
+shown at 96 pixels or less use quarter-size copies. At most 512 full-size tiles
+stay loaded, and the least recently drawn are released first.
+`ArcanumModern/map-tiles.log` records frames that leave visible tiles waiting,
+at most once per second, and the frame that completes the view. Fields are SDL
+uptime, town map ID, copy size, tiles converted and waiting, elapsed microseconds,
+loaded full-size tiles and evictions. It rotates at 1 MiB to
+`map-tiles.previous.log`.
+
 ## Cache format and validation
 
 Each tile covers up to 1024 × 1024 world pixels. Four lossless PNG files store

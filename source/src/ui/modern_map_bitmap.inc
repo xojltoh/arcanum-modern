@@ -19,6 +19,23 @@ static SDL_Texture **map_bitmap_tiles,**map_bitmap_small;
 static Uint64* map_bitmap_used;
 static Uint64 map_bitmap_frame;
 static int map_bitmap_count,map_bitmap_full_count,map_bitmap_id=-1;
+static int map_bitmap_evicted,map_bitmap_pending;
+
+/* ArcanumModern/map-tiles.log: frames that left visible tiles for later
+ * ("budget", at most once per second) and the frame that completed the view
+ * ("complete"). Records hold timing and counts only. */
+static void map_bitmap_log(const char* event,int townmap,bool small,int converted,int pending,Uint64 elapsed_ns)
+{
+    static Uint64 last_ms;static bool logged;
+    Uint64 now=SDL_GetTicks();
+    if(!strcmp(event,"budget") && logged && now-last_ms<1000)return;
+    last_ms=now;logged=true;
+    char line[192];
+    snprintf(line,sizeof(line),"ticks_ms=%llu event=%s townmap=%d size=%s converted=%d pending=%d elapsed_us=%llu full=%d evicted=%d",
+        (unsigned long long)now,event,townmap,small?"small":"full",converted,pending,
+        (unsigned long long)(elapsed_ns/1000),map_bitmap_full_count,map_bitmap_evicted);
+    modern_diagnostic_log_append("ArcanumModern/map-tiles.log","ArcanumModern/map-tiles.previous.log",line);
+}
 
 static void map_bitmap_clear(void)
 {
@@ -28,7 +45,7 @@ static void map_bitmap_clear(void)
     }
     free(map_bitmap_tiles);free(map_bitmap_small);free(map_bitmap_used);
     map_bitmap_tiles=map_bitmap_small=NULL;map_bitmap_used=NULL;
-    map_bitmap_count=map_bitmap_full_count=0;map_bitmap_id=-1;
+    map_bitmap_count=map_bitmap_full_count=map_bitmap_evicted=map_bitmap_pending=0;map_bitmap_id=-1;
 }
 
 /* Box-filtered copy of a tile at 1/divisor size; divisor 1 keeps it whole. */
@@ -69,7 +86,7 @@ static void map_bitmap_evict_full(void)
             && (oldest<0 || map_bitmap_used[i]<map_bitmap_used[oldest]))oldest=i;
     if(oldest<0)return;
     SDL_DestroyTexture(map_bitmap_tiles[oldest]);map_bitmap_tiles[oldest]=NULL;
-    map_bitmap_full_count--;
+    map_bitmap_full_count--;map_bitmap_evicted++;
 }
 
 static bool map_bitmap_draw(const ModernMap* map,SDL_FRect dest,float scale)
@@ -91,7 +108,7 @@ static bool map_bitmap_draw(const ModernMap* map,SDL_FRect dest,float scale)
     int bottom=(int)fminf(map_local.rows,ceilf((map->offset_y+map->height)/height));
     bool waitable=townmap_is_waitable(map->townmap),ok=true;
     bool small=width*scale<=width/MAP_BITMAP_SMALL_DIVISOR*MAP_BITMAP_SMALL_MAGNIFICATION;
-    Uint64 budget_start=SDL_GetTicksNS();bool converted=false;
+    Uint64 budget_start=SDL_GetTicksNS();bool converted=false;int conversions=0,pending=0;
     SDL_Rect saved_clip;bool clipped=SDL_RenderClipEnabled(renderer);
     SDL_GetRenderClipRect(renderer,&saved_clip);
     SDL_Rect clip={(int)dest.x,(int)dest.y,(int)dest.w,(int)dest.h};
@@ -106,7 +123,7 @@ static bool map_bitmap_draw(const ModernMap* map,SDL_FRect dest,float scale)
         if(!known)continue;
         SDL_Texture** wanted=small?&map_bitmap_small[index]:&map_bitmap_tiles[index];
         if(!*wanted && (!converted || SDL_GetTicksNS()-budget_start<MAP_BITMAP_FRAME_BUDGET_NS)) {
-            converted=true;
+            converted=true;conversions++;
             if(!small)map_bitmap_evict_full();
             TigVideoBuffer* buffer=modern_map_local_tile(index);
             if(buffer) {
@@ -115,7 +132,7 @@ static bool map_bitmap_draw(const ModernMap* map,SDL_FRect dest,float scale)
                 if(*wanted && !small)map_bitmap_full_count++;
             }
             if(!*wanted)ok=false;
-        }
+        } else if(!*wanted)pending++;
         /* Until this zoom's copy exists, show the other one. */
         SDL_Texture* texture=*wanted?*wanted:small?map_bitmap_tiles[index]:map_bitmap_small[index];
         if(!texture)continue;
@@ -135,5 +152,8 @@ static bool map_bitmap_draw(const ModernMap* map,SDL_FRect dest,float scale)
     }
     SDL_SetRenderDrawBlendMode(renderer,blend);
     SDL_SetRenderClipRect(renderer,clipped?&saved_clip:NULL);
+    if(pending)map_bitmap_log("budget",map->townmap,small,conversions,pending,SDL_GetTicksNS()-budget_start);
+    else if(map_bitmap_pending)map_bitmap_log("complete",map->townmap,small,conversions,0,SDL_GetTicksNS()-budget_start);
+    map_bitmap_pending=pending;
     return ok;
 }

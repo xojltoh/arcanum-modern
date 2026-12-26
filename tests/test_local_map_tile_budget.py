@@ -31,7 +31,8 @@ assert 'SDL_GetTicksNS()-budget_start<MAP_BITMAP_FRAME_BUDGET_NS' in draw, 'tile
 assert 'bool small=' in draw and 'map_bitmap_small[index]' in draw, 'zoomed-out views must use small copies'
 assert 'map_bitmap_evict_full();' in draw, 'full-size tiles must be capped'
 defines = ''.join(l + '\n' for l in src.splitlines() if l.startswith('#define MAP_BITMAP_'))
-statics = re.search(r'static SDL_Texture \*\*map_bitmap_tiles.*?map_bitmap_id=-1;\n', src, re.S).group(0)
+statics = re.search(r'static SDL_Texture \*\*map_bitmap_tiles.*?map_bitmap_pending;\n', src, re.S).group(0)
+assert 'if(pending)map_bitmap_log("budget"' in draw and 'map_bitmap_log("complete"' in draw, 'tile loading must be logged'
 
 code = r'''
 #include <stdbool.h>
@@ -56,10 +57,17 @@ static SDL_Texture* rgba_texture(int w, int h, Uint32* pixels)
     return t;
 }
 static void SDL_DestroyTexture(SDL_Texture* t) { if (t) { free(t->pixels); free(t); destroyed++; } }
+static Uint64 now_ms = 5000;
+static Uint64 SDL_GetTicks(void) { return now_ms; }
+static char last_line[256], last_path[64], last_previous[80]; static int lines;
+static void modern_diagnostic_log_append(const char* path, const char* previous, const char* line)
+{ snprintf(last_path, sizeof(last_path), "%s", path); snprintf(last_previous, sizeof(last_previous), "%s", previous);
+  snprintf(last_line, sizeof(last_line), "%s", line); lines++; }
 DEFINES
 STATICS
 TEXTURE
 EVICT
+LOG
 
 int main(void)
 {
@@ -102,12 +110,27 @@ int main(void)
     }
     map_bitmap_evict_full(); /* below the limit: nothing happens */
     if (destroyed != 1) { fprintf(stderr, "evicted below the limit\n"); return 1; }
+    /* Diagnostics: budget frames at most once per second, completion always. */
+    map_bitmap_log("budget", 7, true, 12, 300, 4100000);
+    if (lines != 1 || strcmp(last_path, "ArcanumModern/map-tiles.log") || strcmp(last_previous, "ArcanumModern/map-tiles.previous.log")
+        || strcmp(last_line, "ticks_ms=5000 event=budget townmap=7 size=small converted=12 pending=300 elapsed_us=4100 full=511 evicted=1")) {
+        fprintf(stderr, "unexpected log record: %s\n", last_line); return 1;
+    }
+    now_ms += 500; map_bitmap_log("budget", 7, true, 12, 280, 4000000);
+    if (lines != 1) { fprintf(stderr, "budget records must be limited to one per second\n"); return 1; }
+    map_bitmap_log("complete", 7, false, 3, 0, 900000);
+    if (lines != 2 || !strstr(last_line, "event=complete") || !strstr(last_line, "size=full")) {
+        fprintf(stderr, "completion must always be logged: %s\n", last_line); return 1;
+    }
+    now_ms += 1000; map_bitmap_log("budget", 8, false, 1, 5, 0);
+    if (lines != 3) { fprintf(stderr, "budget logging must resume after a second\n"); return 1; }
     puts("PASS: town map tiles convert within a per-frame budget, shrink when zoomed out, and full-size tiles stay capped");
     return 0;
 }
 '''.replace('DEFINES', defines).replace('STATICS', statics) \
    .replace('TEXTURE', fn('static SDL_Texture* map_bitmap_texture(TigVideoBuffer* buffer,int divisor)')) \
-   .replace('EVICT', fn('static void map_bitmap_evict_full(void)'))
+   .replace('EVICT', fn('static void map_bitmap_evict_full(void)')) \
+   .replace('LOG', fn('static void map_bitmap_log(const char* event,int townmap,bool small,int converted,int pending,Uint64 elapsed_ns)'))
 
 with tempfile.TemporaryDirectory() as tmp:
     c = Path(tmp) / 'bitmap.c'

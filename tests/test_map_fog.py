@@ -11,6 +11,8 @@ code=r'''
 #include <math.h>
 #include <stdbool.h>
 #include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
 typedef struct {float x,y,w,h;} SDL_FRect;
 typedef struct {int x,y,w,h;} SDL_Rect;
 typedef struct {int r,g,b,a;} SDL_Color;
@@ -56,6 +58,8 @@ static SDL_Texture* rgba_texture(int w,int h,Uint32* pixels){
     assert(w==4 && h==4);SDL_Texture* t=malloc(sizeof(*t));t->id=w;return t;
 }
 static Uint64 SDL_GetTicksNS(void){return 0;}
+static Uint64 SDL_GetTicks(void){return 0;}
+static void modern_diagnostic_log_append(const char* path,const char* previous,const char* line){}
 static void SDL_DestroyTexture(SDL_Texture* texture){if(texture){destroyed++;free(texture);}}
 static SDL_FRect map_pixel_rect(SDL_FRect r){return r;}
 static void SDL_RenderTexture(void* r,SDL_Texture* t,void* src,SDL_FRect* dst){renders++;}
